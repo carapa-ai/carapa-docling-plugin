@@ -1,0 +1,81 @@
+# Optional docling-serve sidecar for the docling plugin (disabled by default).
+# Requires the plugin installed in plugins/docling and DOCLING_API_KEY set in
+# .env (the same value goes to docling-serve and to the board). Run in the
+# board directory:
+#   docker compose -f docker-compose.yml -f plugins/docling/docker-compose.docling.yml up -d
+#
+# The board is the only client. The `docling` service sits on an internal
+# network (no internet, no sandbox network) that only it and carapa-board join.
+services:
+  docling:
+    # CPU image, about 4.4 GB, model weights included.
+    image: ${DOCLING_IMAGE:-quay.io/docling-project/docling-serve-cpu:v1.41.0}
+    # Non-root; group 0 so the image's group-owned files stay readable.
+    user: '1001:0'
+    init: true
+    restart: unless-stopped
+    # Optional gVisor isolation. Torch under runsc is unverified, so it is off.
+    # runtime: runsc
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DOCLING_SERVE_API_KEY: ${DOCLING_API_KEY:?set DOCLING_API_KEY in .env}
+      DOCLING_SERVE_ENABLE_CALLBACKS: 'false'
+      DOCLING_SERVE_ENABLE_REMOTE_SERVICES: 'false'
+      DOCLING_SERVE_ENABLE_UI: 'false'
+      DOCLING_SERVE_ENABLE_API_DOCS: 'false'
+      DOCLING_SERVE_ALLOWED_PIPELINES: standard
+      DOCLING_SERVE_MAX_NUM_PAGES: ${DOCLING_MAX_NUM_PAGES:-300}
+      DOCLING_SERVE_MAX_FILE_SIZE: ${DOCLING_MAX_FILE_SIZE:-52428800}
+      # Scratch and caches go to tmpfs; the root filesystem is read-only.
+      DOCLING_SERVE_SCRATCH_PATH: /tmp/scratch
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
+      MPLCONFIGDIR: /tmp/.cache/matplotlib
+      HF_HUB_OFFLINE: '1'
+      HTTP_PROXY: ''
+      HTTPS_PROXY: ''
+      ALL_PROXY: ''
+      http_proxy: ''
+      https_proxy: ''
+      all_proxy: ''
+    tmpfs:
+      - /tmp:size=${DOCLING_TMPFS_SIZE:-2G},nosuid,nodev,uid=1001,gid=0
+    networks: [docling_internal]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python3',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=4)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: ${DOCLING_MEM_LIMIT:-6g}
+    cpus: ${DOCLING_CPUS:-4.0}
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  carapa-board:
+    environment:
+      - ENABLE_DOCLING=true
+      - DOCLING_URL=http://docling:5001
+      - DOCLING_API_KEY=${DOCLING_API_KEY:?set DOCLING_API_KEY in .env}
+      # Keep the docling-serve call off the egress proxy (merged over the base value).
+      - NO_PROXY=localhost,127.0.0.1,gitnexus-hub,hub,docling
+    networks:
+      - docling_internal
+
+networks:
+  # No route out: only docling and carapa-board are attached.
+  docling_internal:
+    internal: true
