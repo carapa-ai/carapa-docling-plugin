@@ -9,7 +9,7 @@ Document conversion for [CarapaBoard](https://github.com/carapa-ai/carapa-board)
 
 ## Install
 
-The published CarapaBoard image (`carapaai/carapa-board`) does not contain this plugin yet. Build the board from source with it.
+The published CarapaBoard image (`carapaai/carapa-board`, from 0.2.0) already contains this plugin. It stays off until you set the key and start the board with the Compose overlay `docker-compose.docling.yml` from this repository (below). You need the rest of this repository only when you build the board from source or change the plugin.
 
 In a [CarapaBoard](https://github.com/carapa-ai/carapa-board) checkout, clone a plugin release that works with your board version (see [Compatibility](#compatibility)) as `plugins/docling` (the directory name must be `docling`):
 
